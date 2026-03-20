@@ -1,0 +1,37 @@
+MODERATOR: Thanks for joining today. We're going to ask you to complete a few tasks on this website. Just think aloud as you go, there are no right or wrong answers, we're testing the site, not you.
+
+TASK 1: Find the pricing page and select a plan.
+
+PARTICIPANT: Okay, so I'm on the homepage. I'm looking for pricing... I don't see it in the nav bar. Let me scroll down. Hmm, there's "Products" and "Solutions" but nothing that says pricing. I'd probably just Google the company name plus pricing at this point.
+
+MODERATOR: Take your time, see if you can find it on the page.
+
+PARTICIPANT: Oh wait, it's under "Company" in the dropdown? That's really weird, I would never expect pricing to be under company. That feels like it should be at the top level of the nav.
+
+MODERATOR: Go ahead and select a plan now.
+
+PARTICIPANT: Okay so I see three plans but I'm not sure what the difference is between Pro and Business. The feature list is really long and I can't tell at a glance which one I need. I'll just pick Pro I guess and hope I can upgrade later if needed.
+
+TASK 2: Update your account email address.
+
+PARTICIPANT: Alright, I'll click on my profile icon up here... nothing happened. Let me try again. Oh it opened a tiny dropdown menu that I almost missed. Now I'm looking for account settings... I see "Profile", "Billing", "Team". I would expect something like "Account" or "Settings" but I don't see that. Let me try Profile.
+
+MODERATOR: What are you thinking right now?
+
+PARTICIPANT: I'm just confused about where settings would be. Profile opened but I only see my name and photo here. There's no email field anywhere on this page. Maybe it's in a different section? I honestly would have given up by now if this was a real situation.
+
+MODERATOR: Keep looking a bit longer.
+
+PARTICIPANT: Okay I tried Billing, nothing there about account details. There's no search in the settings at all. I give up, I can't find it.
+ 
+TASK 3: Cancel your subscription.
+ 
+PARTICIPANT: Okay cancellation... I'll go to Billing. I see my current plan and invoices but there's no cancel button anywhere on this page. There's a "Manage plan" link, let me click that. Okay now I see plan details but still no cancel option. I'm going in circles now.
+ 
+MODERATOR: How does that make you feel?
+ 
+PARTICIPANT: Really frustrated honestly. If I wanted to cancel I'd probably have to contact support or something. It feels like they're deliberately hiding the cancel option. I assumed it would be right there in Billing.
+ 
+MODERATOR: That's all the tasks. Last question. Overall how would you describe the experience?
+ 
+PARTICIPANT: Confusing. I kept expecting things to be where they logically should be and they weren't. The navigation doesn't match how I think about this kind of app.
