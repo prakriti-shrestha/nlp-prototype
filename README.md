@@ -8,6 +8,7 @@ Tests the full pipeline: transcript → preprocessing → issue extraction → h
 ```bash
 cd nlp_prototype
 pip install -r requirements.txt
+python -m spacy download en_core_web_sm
 ```
 
 Make sure your `.env` file has:

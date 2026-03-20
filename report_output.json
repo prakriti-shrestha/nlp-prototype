@@ -1,0 +1,142 @@
+{
+  "meta": {
+    "source": "sample_transcript.txt",
+    "participant_turns": 9,
+    "participant_word_count": 359,
+    "total_issues_found": 9
+  },
+  "summary": {
+    "severity_breakdown": {
+      "critical": 1,
+      "major": 1,
+      "minor": 7,
+      "cosmetic": 0
+    },
+    "heuristic_breakdown": {
+      "H1": 1,
+      "H6": 7,
+      "H9": 1
+    },
+    "most_violated_heuristic": "H6",
+    "most_violated_heuristic_name": "Recognition rather than recall"
+  },
+  "issues": [
+    {
+      "description": "User encountered issue during 'be' on 'homepage'",
+      "evidence": "Okay, so I'm on the homepage. I'm looking for pricing... I don't see it in the nav bar. Let me scroll down. Hmm, there's \"Products\" and \"Solutions\" but nothing that says pricing. I'd probably just Google the company name plus pricing at this point.",
+      "heuristic": "H6",
+      "heuristic_name": "Recognition rather than recall",
+      "severity": "minor",
+      "affected_component": "homepage",
+      "issue_type": "unclassified",
+      "extraction_tier": "T2_depparse",
+      "confidence": "MEDIUM",
+      "recommendation": "Review 'homepage' for usability issues.",
+      "task": "TASK 1: Find the pricing page and select a plan."
+    },
+    {
+      "description": "User encountered issue during 'feel' on 'Company'",
+      "evidence": "Oh wait, it's under \"Company\" in the dropdown? That's really weird, I would never expect pricing to be under company. That feels like it should be at the top level of the nav.",
+      "heuristic": "H6",
+      "heuristic_name": "Recognition rather than recall",
+      "severity": "minor",
+      "affected_component": "Company",
+      "issue_type": "unclassified",
+      "extraction_tier": "T2_depparse",
+      "confidence": "MEDIUM",
+      "recommendation": "Review 'Company' for usability issues.",
+      "task": "TASK 1: Find the pricing page and select a plan."
+    },
+    {
+      "description": "User encountered issue during 'pick' on 'plans'",
+      "evidence": "Okay so I see three plans but I'm not sure what the difference is between Pro and Business. The feature list is really long and I can't tell at a glance which one I need. I'll just pick Pro I guess and hope I can upgrade later if needed.",
+      "heuristic": "H6",
+      "heuristic_name": "Recognition rather than recall",
+      "severity": "minor",
+      "affected_component": "plans",
+      "issue_type": "unclassified",
+      "extraction_tier": "T2_depparse",
+      "confidence": "MEDIUM",
+      "recommendation": "Review 'plans' for usability issues.",
+      "task": "TASK 1: Find the pricing page and select a plan."
+    },
+    {
+      "description": "Missing Feedback involving UNKNOWN",
+      "evidence": "Alright, I'll click on my profile icon up here... nothing happened. Let me try again. Oh it opened a tiny dropdown menu that I almost missed. Now I'm looking for account settings... I see \"Profile\", \"Billing\", \"Team\". I would expect something like \"Account\" or \"Settings\" but I don't see that. Let me try Profile.",
+      "heuristic": "H1",
+      "heuristic_name": "Visibility of system status",
+      "severity": "major",
+      "affected_component": "UNKNOWN",
+      "issue_type": "missing_feedback",
+      "extraction_tier": "T1_pattern",
+      "confidence": "HIGH",
+      "recommendation": "Review UNKNOWN for missing feedback issues.",
+      "task": "TASK 2: Update your account email address."
+    },
+    {
+      "description": "User encountered issue during 'give' on 'name'",
+      "evidence": "I'm just confused about where settings would be. Profile opened but I only see my name and photo here. There's no email field anywhere on this page. Maybe it's in a different section? I honestly would have given up by now if this was a real situation.",
+      "heuristic": "H6",
+      "heuristic_name": "Recognition rather than recall",
+      "severity": "minor",
+      "affected_component": "name",
+      "issue_type": "unclassified",
+      "extraction_tier": "T2_depparse",
+      "confidence": "MEDIUM",
+      "recommendation": "Review 'name' for usability issues.",
+      "task": "TASK 2: Update your account email address."
+    },
+    {
+      "description": "User encountered issue during 'find' on 'Billing'",
+      "evidence": "Okay I tried Billing, nothing there about account details. There's no search in the settings at all. I give up, I can't find it.",
+      "heuristic": "H6",
+      "heuristic_name": "Recognition rather than recall",
+      "severity": "minor",
+      "affected_component": "Billing",
+      "issue_type": "unclassified",
+      "extraction_tier": "T2_depparse",
+      "confidence": "MEDIUM",
+      "recommendation": "Review 'Billing' for usability issues.",
+      "task": "TASK 2: Update your account email address."
+    },
+    {
+      "description": "Error Recovery Failure involving UNKNOWN",
+      "evidence": "Okay cancellation... I'll go to Billing. I see my current plan and invoices but there's no cancel button anywhere on this page. There's a \"Manage plan\" link, let me click that. Okay now I see plan details but still no cancel option. I'm going in circles now.",
+      "heuristic": "H9",
+      "heuristic_name": "Help users recognize, diagnose, and recover from errors",
+      "severity": "critical",
+      "affected_component": "UNKNOWN",
+      "issue_type": "error_recovery_failure",
+      "extraction_tier": "T1_pattern",
+      "confidence": "HIGH",
+      "recommendation": "Review UNKNOWN for error recovery failure issues.",
+      "task": "TASK 3: Cancel your subscription."
+    },
+    {
+      "description": "User encountered issue during 'assume' on 'support'",
+      "evidence": "Really frustrated honestly. If I wanted to cancel I'd probably have to contact support or something. It feels like they're deliberately hiding the cancel option. I assumed it would be right there in Billing.",
+      "heuristic": "H6",
+      "heuristic_name": "Recognition rather than recall",
+      "severity": "minor",
+      "affected_component": "support",
+      "issue_type": "unclassified",
+      "extraction_tier": "T2_depparse",
+      "confidence": "MEDIUM",
+      "recommendation": "Review 'support' for usability issues.",
+      "task": "TASK 3: Cancel your subscription."
+    },
+    {
+      "description": "User encountered issue during 'match' on 'kind'",
+      "evidence": "Confusing. I kept expecting things to be where they logically should be and they weren't. The navigation doesn't match how I think about this kind of app.",
+      "heuristic": "H6",
+      "heuristic_name": "Recognition rather than recall",
+      "severity": "minor",
+      "affected_component": "kind",
+      "issue_type": "unclassified",
+      "extraction_tier": "T2_depparse",
+      "confidence": "MEDIUM",
+      "recommendation": "Review 'kind' for usability issues.",
+      "task": "TASK 3: Cancel your subscription."
+    }
+  ]
+}

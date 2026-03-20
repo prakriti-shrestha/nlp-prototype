@@ -8,12 +8,8 @@ import os
 import re
 import json
 import argparse
+import spacy
 from typing import Optional
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
-
-load_dotenv()
 
 # Constants
 
@@ -30,7 +26,7 @@ HEURISTICS = {
     "H10": "Help and documentation",
 }
 
-SEVERITY_DESCIPTIONS = {
+SEVERITY_DESCRIPTIONS = {
     "critical": "Prevents task completion - user cannot proceed",
     "major": "Significant difficulty or delay - user struggles badly",
     "minor": "Minor confusion or inconvenience - user recovers",
@@ -134,8 +130,7 @@ def get_current_task(turns: list[dict], up_to_index: int) -> str:
     return "Unknown task"
 
 # STEP 3 - PASS 1 : RULE-BASED SIGNAL SCAN
-# Fast, cheap scan to flag candidate utterances before LLM call
-# Reduces tokens sent to GPT-4
+# Fast, cheap scan to flag candidate utterances before tiered extraction
 
 # Patterns that signal potential usability issues
 FRUSTRATION_PATTERNS = [
@@ -187,143 +182,117 @@ def rule_based_scan(turns: list[dict]) -> list[dict]:
 
     return flagged
 
-# STEP 4 - PASS 2: LLM EXTRACTION
-# Send flagged chunks to GPT-4 for structured issue extraction
+# STEP 4 - TIERED EXTRACTION
+# Confidence-tiered extraction: pattern templates → dep parse → unknown
 
-EXTRACTION_SYSTEM_PROMPT = """You are an expert UX researcher and usability analyst.
-Your job is to extract usability issues from participant quotes in think-aloud usability tests.
- 
-Nielsen's 10 Heuristics for reference:
-H1: Visibility of system status
-H2: Match between system and the real world
-H3: User control and freedom
-H4: Consistency and standards
-H5: Error prevention
-H6: Recognition rather than recall
-H7: Flexibility and efficiency of use
-H8: Aesthetic and minimalist design
-H9: Help users recognize, diagnose, and recover from errors
-H10: Help and documentation
- 
-Severity scale:
-- critical: prevents task completion
-- major: causes significant difficulty or delay
-- minor: causes minor confusion or inconvenience
-- cosmetic: aesthetic issue only
- 
-Rules:
-- Extract ONLY real usability issues, not general observations
-- Each issue must be grounded in a specific evidence quote from the participant
-- A single utterance can contain multiple issues — extract all of them
-- Identify IMPLICIT issues too (expectation gaps, mental model mismatches)
-- Respond ONLY with valid JSON, no preamble, no markdown fences
- 
-Output format:
-{
-  "issues": [
-    {
-      "description": "Clear one-sentence description of the usability issue",
-      "evidence": "Verbatim quote from the participant that reveals this issue",
-      "heuristic": "H1-H10",
-      "heuristic_name": "Full heuristic name",
-      "severity": "critical|major|minor|cosmetic",
-      "affected_component": "Specific UI element or area (e.g. 'main navigation', 'pricing page')",
-      "recommendation": "Concrete, actionable fix for this issue"
-    }
-  ]
-}"""
+nlp = spacy.load("en_core_web_sm")
 
-def build_extraction_prompt(flagged_turns: list[dict]) -> str:
-    """Build the user prompt from flagged turns, grouped by task."""
-    sections = []
-    for turn in flagged_turns:
-        sections.append(
-            f"[{turn['task']}]\n"
-            f"Participant said: \"{turn['text']}\""
-        )
-    joined = "\n\n".join(sections)
-    return (
-        f"Extract all usability issues from the following participant utterances.\n\n"
-        f"{joined}\n\n"
-        f"Return JSON only."
-    )
+TEMPLATES = [
+    (r"I (couldn't|can't|cannot) find (?P<target>.+)",
+     "navigation_difficulty", "H6"),
+    (r"I (couldn't|can't|cannot) (?P<action>\w+) (?P<target>.+)",
+     "unclear_affordance", "H4"),
+    (r"I (expected|thought|assumed) (?P<target>.+?) (would|should|to)",
+     "navigation_difficulty", "H2"),
+    (r"(?P<target>.+?) (is|was|seems) (confusing|weird|unclear|strange)",
+     "unclear_affordance", "H4"),
+    (r"(nothing happened|didn't work|kept loading|no response)",
+     "missing_feedback", "H1"),
+    (r"I give up|going in circles|can't figure",
+     "error_recovery_failure", "H9"),
+]
 
-def extract_issues_llm(flagged_turns: list[dict], client, verbose: bool = False) -> list[dict]:
-    """
-    Pass 2: Call Gemini to extract structured usability issues
-    from the rule-flagged participant utterances.
-    """
-
-    if not flagged_turns:
-        print("No flagged turns to extract from - no issues found by rule scan.")
-        return []
-
-    prompt = build_extraction_prompt(flagged_turns)
-    full_prompt = EXTRACTION_SYSTEM_PROMPT + "\n\n" + prompt
-
-    if verbose:
-        print("\n-- LLM PROMPT (user turn) ------------------------------")
-        print(prompt)
-        print("----------------------------------------------------------\n")
-
-    response = client.models.generate_content(
-        model="gemini-2.0-flash",
-        contents=full_prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            temperature=0.1,
-        ),
-    )
-    parsed = json.loads(response.text)
-    return parsed.get("issues", [])
-
-# STEP 5 - SENTIMENT TRAJECTORY
-# Simple session-level sentiment scoring per task
-# Shows which task caused the most friction
-
-NEGATIVE_WORDS = {
-    "frustrated", "confusing", "confused", "annoying", "weird", "strange",
-    "lost", "stuck", "circles", "give up", "can't", "don't", "no idea",
-    "expected", "assumed", "thought", "hidden", "deliberately"
+HEURISTIC_SEVERITY = {
+    "H1": "major", "H2": "minor", "H3": "major",
+    "H4": "minor", "H6": "major", "H9": "critical",
 }
-        
-def compute_sentiment_trajectory(turns: list[dict]) -> list[dict]:
-    """
-    Produce a per-task frustration score based on negative language density in participant utterances. Simple proxy for a real sentiment model.
-    """
-    task_buckets: dict[str, list[float]] = {}
-    current_task = "Pre-task"
- 
-    for turn in turns:
-        if turn["speaker"] == "TASK":
-            current_task = turn["text"]
-            continue
-        if turn["speaker"] not in ("PARTICIPANT", "USER"):
-            continue
-        words = turn["text"].lower().split()
-        if not words:
-            continue
-        hits = sum(1 for w in words if any(neg in w for neg in NEGATIVE_WORDS))
-        score = round(hits / len(words), 3)  # frustration density
-        task_buckets.setdefault(current_task, []).append(score)
- 
-    trajectory = []
-    for task, scores in task_buckets.items():
-        avg = round(sum(scores) / len(scores), 3) if scores else 0.0
-        trajectory.append({
-            "task": task,
-            "frustration_score": avg,
-            "label": "high" if avg > 0.08 else "medium" if avg > 0.03 else "low",
-        })
-    return trajectory
 
-# STEP 6 - REPORT ASSEMBLY
+def extract_issues_tiered(flagged_turns: list[dict], verbose: bool = False) -> list[dict]:
+    issues = []
+    for turn in flagged_turns:
+        text = turn["text"]
+        text_lower = text.lower()
+        extracted = False
+
+        # Tier 1: pattern templates
+        for pattern, issue_type, heuristic in TEMPLATES:
+            m = re.search(pattern, text_lower)
+            if m:
+                target = m.groupdict().get("target", "UNKNOWN") or "UNKNOWN"
+                issues.append({
+                    "description": f"{issue_type.replace('_', ' ').title()} involving {target}",
+                    "evidence": text,
+                    "heuristic": heuristic,
+                    "heuristic_name": HEURISTICS[heuristic],
+                    "severity": HEURISTIC_SEVERITY.get(heuristic, "minor"),
+                    "affected_component": target,
+                    "issue_type": issue_type,
+                    "extraction_tier": "T1_pattern",
+                    "confidence": "HIGH",
+                    "recommendation": f"Review {target} for {issue_type.replace('_', ' ')} issues.",
+                    "task": turn.get("task", "Unknown"),
+                })
+                extracted = True
+                break
+
+        if extracted:
+            continue
+
+        # Tier 2: dependency parse
+        doc = nlp(text)
+        action, target, outcome = None, None, None
+        for token in doc:
+            if token.dep_ == "ROOT" and token.pos_ == "VERB":
+                action = token.lemma_
+            if token.dep_ in ("dobj", "pobj") and not target:
+                target = token.text
+            if token.dep_ == "conj" and token.head.dep_ == "ROOT":
+                outcome = token.text
+
+        if action and (target or outcome):
+            issues.append({
+                "description": f"User encountered issue during '{action}' on '{target or outcome}'",
+                "evidence": text,
+                "heuristic": "H6",
+                "heuristic_name": HEURISTICS["H6"],
+                "severity": "minor",
+                "affected_component": target or "UNKNOWN",
+                "issue_type": "unclassified",
+                "extraction_tier": "T2_depparse",
+                "confidence": "MEDIUM",
+                "recommendation": f"Review '{target or outcome}' for usability issues.",
+                "task": turn.get("task", "Unknown"),
+            })
+            continue
+
+        # Tier 3: explicit unknown
+        issues.append({
+            "description": "Potential usability issue detected — extraction inconclusive",
+            "evidence": text,
+            "heuristic": "UNKNOWN",
+            "heuristic_name": "Requires manual review",
+            "severity": "minor",
+            "affected_component": "UNKNOWN",
+            "issue_type": "unknown",
+            "extraction_tier": "T3_unknown",
+            "confidence": "LOW",
+            "recommendation": "Manual review required.",
+            "task": turn.get("task", "Unknown"),
+        })
+
+        if verbose:
+            last = issues[-1]
+            print(f"  [{last['task'][:35]}] → {last['extraction_tier']} | {last['confidence']}")
+            print(f"  Evidence: \"{text[:80]}\"")
+
+    return issues
+
+# STEP 5 - REPORT ASSEMBLY
 # Combine everything into a structed JSON report
 
 def assemble_report(
     issues: list[dict],
     turns: list[dict],
-    trajectory: list[dict],
     source_file: str,
 ) -> dict:
     """
@@ -358,31 +327,24 @@ def assemble_report(
             "most_violated_heuristic": most_violated,
             "most_violated_heuristic_name": HEURISTICS.get(most_violated, "") if most_violated else "",
         },
-        "sentiment_trajectory": trajectory,
         "issues": issues,
     }
 
 # MAIN
 
 def run_pipeline(filepath: Optional[str] = None, verbose: bool = False):
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise EnvironmentError("GEMINI_API_KEY not found in .env")
-    
-    client = genai.Client(api_key=api_key)
- 
     print("-----------------------------------------")
     print("RUXAILAB NLP Engine — Prototype Run")
     print("-----------------------------------------\n")
  
     # Step 1: Load
-    print("[ 1/5 ] Loading transcript...")
+    print("[ 1/4 ] Loading transcript...")
     transcript = load_transcript(filepath)
     source = filepath or "sample_transcript.txt"
     print(f"Loaded {len(transcript)} characters from {source}")
  
     # Step 2: Preprocess
-    print("[ 2/5 ] Parsing speaker turns...")
+    print("[ 2/4 ] Parsing speaker turns...")
     turns = parse_speaker_turns(transcript)
     participant_turns = [t for t in turns if t["speaker"] in ("PARTICIPANT", "USER")]
     task_turns = [t for t in turns if t["speaker"] == "TASK"]
@@ -395,7 +357,7 @@ def run_pipeline(filepath: Optional[str] = None, verbose: bool = False):
         print("-----------------------------------------------------------\n")
  
     # Step 3: Pass 1 rule scan
-    print("[ 3/5 ] Running rule-based signal scan (Pass 1)...")
+    print("[ 3/4 ] Running rule-based signal scan (Pass 1)...")
     flagged = rule_based_scan(turns)
     print(f"{len(flagged)} / {len(participant_turns)} participant turns flagged as candidate issues")
  
@@ -405,20 +367,13 @@ def run_pipeline(filepath: Optional[str] = None, verbose: bool = False):
             print(f"[{f['task'][:40]}] \"{f['text'][:80]}...\"")
         print("------------------------------------------------------------\n")
  
-    # Step 4: Pass 2 LLM extraction
-    print("[ 4/5 ] Extracting issues via GPT-4 (Pass 2)...")
-    issues = extract_issues_llm(flagged, client, verbose=verbose)
+    # Step 4: Pass 2 Tiered extraction
+    print("[ 4/4 ] Extracting issues via tiered pipeline (Pass 2)...")
+    issues = extract_issues_tiered(flagged, verbose=verbose)
     print(f"{len(issues)} usability issues extracted")
  
-    # Step 5: Sentiment trajectory
-    print("[ 5/5 ] Computing sentiment trajectory...")
-    trajectory = compute_sentiment_trajectory(turns)
-    for t in trajectory:
-        bar = "█" * int(t["frustration_score"] * 300)
-        print(f"{t['task'][:45]:<45}  [{t['label']:6}]  {bar}")
- 
     # Assemble report
-    report = assemble_report(issues, turns, trajectory, source)
+    report = assemble_report(issues, turns, source)
  
     # Print summary
     print("\n---------------------------------------")
