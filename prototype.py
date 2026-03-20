@@ -183,29 +183,48 @@ def rule_based_scan(turns: list[dict]) -> list[dict]:
     return flagged
 
 # STEP 4 - TIERED EXTRACTION
-# Confidence-tiered extraction: pattern templates → dep parse → unknown
+# Confidence-tiered extraction: pattern templates -> dep parse -> unknown
 
 nlp = spacy.load("en_core_web_sm")
 
 TEMPLATES = [
-    (r"I (couldn't|can't|cannot) find (?P<target>.+)",
-     "navigation_difficulty", "H6"),
-    (r"I (couldn't|can't|cannot) (?P<action>\w+) (?P<target>.+)",
-     "unclear_affordance", "H4"),
-    (r"I (expected|thought|assumed) (?P<target>.+?) (would|should|to)",
-     "navigation_difficulty", "H2"),
-    (r"(?P<target>.+?) (is|was|seems) (confusing|weird|unclear|strange)",
-     "unclear_affordance", "H4"),
-    (r"(nothing happened|didn't work|kept loading|no response)",
-     "missing_feedback", "H1"),
-    (r"I give up|going in circles|can't figure",
-     "error_recovery_failure", "H9"),
+    (r"I (couldn't|can't|cannot) find (?P<target>.+)", "navigation_difficulty", "H6"),
+    (r"I (couldn't|can't|cannot) (?P<action>\w+) (?P<target>.+)", "unclear_affordance", "H4"),
+    (r"I (expected|thought|assumed) (?P<target>.+?) (would|should|to)", "navigation_difficulty", "H2"),
+    (r"(?P<target>.+?) (is|was|seems) (confusing|weird|unclear|strange)", "unclear_affordance", "H4"),
+    (r"(nothing happened|didn't work|kept loading|no response)", "missing_feedback", "H1"),
+    (r"I give up|going in circles|can't figure", "error_recovery_failure", "H9"),
 ]
 
 HEURISTIC_SEVERITY = {
-    "H1": "major", "H2": "minor", "H3": "major",
-    "H4": "minor", "H6": "major", "H9": "critical",
+    "H1": "major", "H2": "minor", "H3": "major", "H4": "minor", "H6": "major", "H9": "critical",
 }
+
+def confidence_score(tier: int, target: str = None, action: str = None) -> dict:
+    """
+    Compute a numeric confidence score based on extraction tier and quality of recovered frame fields.
+    """
+    if tier == 1:
+        # Penalise vague or unresolved targets.
+        vague = {"it", "that", "this", "UNKNOWN", None, ""}
+        target_quality = 0.0 if (not target or target.lower() in vague) else 1.0
+        score = round(0.6 + 0.4 * target_quality, 2)
+        label = "HIGH" if score >= 0.8 else "MEDIUM"
+    elif tier == 2:
+        # Score based on how many meaningful frame fields were recovered
+        fields = sum([
+            bool(action),
+            bool(target and target.lower() not in {"it", "that", "this"}),
+        ])
+        score = round(0.3 + 0.2 * fields, 2)
+        label = "MEDIUM" if score >= 0.4 else "LOW"
+    else:
+        score = 0.1
+        label = "LOW"
+    return {"confidence_score": score, "confidence": label}
+
+
+WEAK_VERBS = {"be", "is", "are", "was", "were", "feel", "seem", "look", "get", "have", "do"}
 
 def extract_issues_tiered(flagged_turns: list[dict], verbose: bool = False) -> list[dict]:
     issues = []
@@ -219,6 +238,7 @@ def extract_issues_tiered(flagged_turns: list[dict], verbose: bool = False) -> l
             m = re.search(pattern, text_lower)
             if m:
                 target = m.groupdict().get("target", "UNKNOWN") or "UNKNOWN"
+                conf = confidence_score(1, target=target)
                 issues.append({
                     "description": f"{issue_type.replace('_', ' ').title()} involving {target}",
                     "evidence": text,
@@ -228,7 +248,7 @@ def extract_issues_tiered(flagged_turns: list[dict], verbose: bool = False) -> l
                     "affected_component": target,
                     "issue_type": issue_type,
                     "extraction_tier": "T1_pattern",
-                    "confidence": "HIGH",
+                    **conf,
                     "recommendation": f"Review {target} for {issue_type.replace('_', ' ')} issues.",
                     "task": turn.get("task", "Unknown"),
                 })
@@ -239,17 +259,33 @@ def extract_issues_tiered(flagged_turns: list[dict], verbose: bool = False) -> l
             continue
 
         # Tier 2: dependency parse
+        # Filters weak verbs and prefers noun chunks over single tokens
         doc = nlp(text)
         action, target, outcome = None, None, None
+
         for token in doc:
+            # Skip weak verbs that produce meaningless descriptions
             if token.dep_ == "ROOT" and token.pos_ == "VERB":
-                action = token.lemma_
-            if token.dep_ in ("dobj", "pobj") and not target:
-                target = token.text
+                if token.lemma_ not in WEAK_VERBS:
+                    action = token.lemma_
+            # Prefer noun chunks over bare tokens for richer targets
+            if token.dep_ in ("dobj", "pobj"):
+                candidate = token.text
+                for chunk in doc.noun_chunks:
+                    if token in chunk:
+                        candidate = chunk.text
+                        break
+                # Reject pronouns and very short targets
+                if candidate.lower() not in {"it", "that", "this", "he", "she"} and len(candidate) > 2:
+                    if not target or len(candidate) > len(target):
+                        target = candidate
             if token.dep_ == "conj" and token.head.dep_ == "ROOT":
                 outcome = token.text
 
+        # Only accept the frame if we have a meaningful action + at least one other field
+        # If action is missing or only a weak verb was found, fall through to Tier 3
         if action and (target or outcome):
+            conf = confidence_score(2, action=action, target=target)
             issues.append({
                 "description": f"User encountered issue during '{action}' on '{target or outcome}'",
                 "evidence": text,
@@ -259,13 +295,15 @@ def extract_issues_tiered(flagged_turns: list[dict], verbose: bool = False) -> l
                 "affected_component": target or "UNKNOWN",
                 "issue_type": "unclassified",
                 "extraction_tier": "T2_depparse",
-                "confidence": "MEDIUM",
+                **conf,
                 "recommendation": f"Review '{target or outcome}' for usability issues.",
                 "task": turn.get("task", "Unknown"),
             })
             continue
 
         # Tier 3: explicit unknown
+        # Reached when both pattern match and dep parse failed or produced weak results
+        conf = confidence_score(3)
         issues.append({
             "description": "Potential usability issue detected — extraction inconclusive",
             "evidence": text,
@@ -275,15 +313,15 @@ def extract_issues_tiered(flagged_turns: list[dict], verbose: bool = False) -> l
             "affected_component": "UNKNOWN",
             "issue_type": "unknown",
             "extraction_tier": "T3_unknown",
-            "confidence": "LOW",
+            **conf,
             "recommendation": "Manual review required.",
             "task": turn.get("task", "Unknown"),
         })
 
         if verbose:
             last = issues[-1]
-            print(f"  [{last['task'][:35]}] → {last['extraction_tier']} | {last['confidence']}")
-            print(f"  Evidence: \"{text[:80]}\"")
+            print(f"[{last['task'][:35]}] → {last['extraction_tier']} | {last['confidence']}")
+            print(f"Evidence: \"{text[:80]}\"")
 
     return issues
 
