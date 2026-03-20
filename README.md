@@ -1,4 +1,4 @@
-# UXLens NLP Engine — Prototype
+# RUXAILAB NLP Engine — Prototype
 
 Proof of concept for my GSoC 2026 proposal: AI-Driven NLP Engine for Usability Test Results Analysis (RUXAILAB / Uramaki Labs).
 
@@ -14,7 +14,6 @@ python -m spacy download en_core_web_sm
 `requirements.txt`:
 ```
 spacy>=3.7.0
-python-dotenv>=1.0.0
 ```
 
 ## Run
