@@ -2,7 +2,7 @@ MODERATOR: Thanks for joining today. We're going to ask you to complete a few ta
 
 TASK 1: Find the pricing page and select a plan.
 
-PARTICIPANT: Okay, so I'm on the homepage. I'm looking for pricing... I don't see it in the nav bar. Let me scroll down. Hmm, there's "Products" and "Solutions" but nothing that says pricing. I'd probably just Google the company name plus pricing at this point.
+PARTICIPANT: Okay, so I'm on the homepage. I'm looking for pricing.. I don't see it in the nav bar. Let me scroll down. Hmm, there's "Products" and "Solutions" but nothing that says pricing. I'd probably just Google the company name plus pricing at this point.
 
 MODERATOR: Take your time, see if you can find it on the page.
 
